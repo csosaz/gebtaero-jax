@@ -20,6 +20,13 @@ Unsteady models carry their own states and residuals:
 
 With ``a0 = 2 pi`` and ``beta = 1`` the quasi-steady and Peters loads are
 identical to GEBTAero's ``aero_flag = 2, 3``.
+
+Trailing-edge flap (quasi-steady and Peters models): ``c`` is the hinge from
+mid-chord in semi-chords (positive aft) and ``flap = (delta, delta_dot,
+delta_ddot)`` its angle (rad, positive trailing edge down) and derivatives.
+The flap enters through the Glauert coefficients of its downwash (Peters 2008,
+J. Fluids Struct. 24, Eqs. 20, 25, 26, 30). With ``a0 = 2 pi`` the loads equal
+Theodorsen (1935, NACA Rep. 496) Eqs. XVIII and XX.
 """
 
 from __future__ import annotations
@@ -63,18 +70,45 @@ def _finish(N, M, a, b, rho, u, cm0, beta):
     return N / beta, M / beta
 
 
+def flap_glauert(c):
+    """Glauert coefficients ``w_0 .. w_3`` of the flap downwash ``U delta + b (x - c) delta_dot`` on ``c < x < 1``.
+
+    Peters (2008) Eq. 26 with ``x = cos(phi)``. Returns ``(g, q)``, per ``U delta`` and per ``b delta_dot``;
+    zero for ``c >= 1`` (no flap).
+    """
+    on = c < 1.0
+    c = jnp.where(on, c, 0.0)  # finite derivatives where there is no flap
+    p, s = jnp.arccos(c), jnp.sqrt(1.0 - c**2)
+    g = jnp.stack([p, 2 * s, 2 * c * s, 2 * s * (4 * c**2 - 1) / 3]) / jnp.pi
+    q = jnp.stack([s - c * p, p - c * s, 2 * s * (1 - c**2) / 3, 2 * c * s * (1 - c**2) / 3]) / jnp.pi
+    return jnp.where(on, g, 0.0), jnp.where(on, q, 0.0)
+
+
+def flap_downwash(c, b, u, flap):
+    """Flap Glauert coefficients ``w_0 .. w_3`` and their time derivatives (``u`` constant)."""
+    g, q = flap_glauert(c)
+    d, dd, ddd = flap[0], flap[1], flap[2]
+    return g * u * d + q * b * dd, g * u * dd + q * b * ddd
+
+
+def _add_flap(c, b, rho, u, flap, w34, N_nc, M_nc):
+    """Flap terms: 3/4-chord downwash ``w_0 + w_1 / 2``, apparent-mass lift (Peters 2008 Eq. 30) and moment about
+    the quarter chord from the pressure expansion (Eqs. 19, 25, Kutta condition ``tau_s = tau_a``)."""
+    w, wd = flap_downwash(c, b, u, flap)
+    N_nc = N_nc + jnp.pi * rho * b**2 * (wd[0] - 0.5 * wd[2])
+    M_nc = M_nc - jnp.pi * rho * b**2 * (0.5 * u * (w[1] + w[2]) + b * ((wd[1] - wd[3]) / 8 + 0.5 * (wd[0] - 0.5 * wd[2])))
+    return w34 + w[0] + 0.5 * w[1], N_nc, M_nc
+
+
 def steady_loads(a, b, a0, alpha0, cm0, rho, beta, u, v):
     """Steady thin-airfoil theory."""
     N = a0 * rho * b * u * (v - u * alpha0)
     return _finish(N, 0.0, a, b, rho, u, cm0, beta)
 
 
-def quasisteady_loads(a, b, a0, alpha0, cm0, rho, beta, u, v, omega, vdot, omegadot):
+def quasisteady_loads(a, b, a0, alpha0, cm0, rho, beta, u, v, omega, vdot, omegadot, c=1.0, flap=None):
     """Quasi-steady thin-airfoil theory with apparent-mass terms."""
-    d = b / 2 - a * b
-    N_nc, M_nc = _noncirculatory(a, b, rho, u, omega, vdot, omegadot)
-    N = a0 * rho * u * b * (v + d * omega - u * alpha0) + N_nc
-    return _finish(N, M_nc, a, b, rho, u, cm0, beta)
+    return peters_loads(a, b, a0, alpha0, cm0, rho, beta, jnp.zeros(1), u, v, omega, vdot, omegadot, jnp.zeros(1), c, flap)
 
 
 def legacy_quasisteady_loads(a, b, rho, u, v, omega):
@@ -100,16 +134,23 @@ def wagner_residual(a, b, alpha0, u, v, omega, lam, lamdot):
     return jnp.stack([r1, r2])
 
 
-def peters_loads(a, b, a0, alpha0, cm0, rho, beta, bbar, u, v, omega, vdot, omegadot, lam):
-    d = b / 2 - a * b
+def peters_loads(a, b, a0, alpha0, cm0, rho, beta, bbar, u, v, omega, vdot, omegadot, lam, c=1.0, flap=None):
     lam0 = 0.5 * jnp.dot(bbar, lam)
     N_nc, M_nc = _noncirculatory(a, b, rho, u, omega, vdot, omegadot)
-    N = a0 * rho * u * b * (v + d * omega - lam0 - u * alpha0) + N_nc
+    w34 = v + (b / 2 - a * b) * omega
+    if flap is not None:
+        w34, N_nc, M_nc = _add_flap(c, b, rho, u, flap, w34, N_nc, M_nc)
+    N = a0 * rho * u * b * (w34 - lam0 - u * alpha0) + N_nc
     return _finish(N, M_nc, a, b, rho, u, cm0, beta)
 
 
-def peters_residual(A, cbar, a, b, u, omega, vdot, omegadot, lam, lamdot):
-    return A @ lamdot - cbar * (vdot + u * omega + (b / 2 - a * b) * omegadot) + u / b * lam
+def peters_residual(A, cbar, a, b, u, omega, vdot, omegadot, lam, lamdot, c=1.0, flap=None):
+    # inflow driven by d/dt (w_0 + w_1 / 2) (Peters et al. 1995 Eq. 34)
+    w34dot = vdot + u * omega + (b / 2 - a * b) * omegadot
+    if flap is not None:
+        wd = flap_downwash(c, b, u, flap)[1]
+        w34dot = w34dot + wd[0] + 0.5 * wd[1]
+    return A @ lamdot - cbar * w34dot + u / b * lam
 
 
 def drag_per_span(b, rho, u, cd0):

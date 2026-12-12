@@ -70,6 +70,11 @@ matrix-free AD partials — cost independent of the number of design variables.
 
 **Concentrated masses** — `BeamModel.with_point_mass` (motors, booms, pods, stores), differentiable.
 
+**Trailing-edge flaps** - `BeamModel.with_flap` (any number, each on chosen elements): flap angle, rate and acceleration
+as inputs in `FlightCondition.flap`, strip loads from the Glauert coefficients of the flap downwash (Peters 2008,
+quasi-steady and Peters models), rotation inertia of the flap (Theodorsen 1935); `flap_input_matrices` gives the
+input matrices for control design.
+
 **HALE examples** — `examples/hale_wings.py`: beam models of the EcoHALE and Dawn solar-HALE wings reconstructed from
 their published designs (assumptions documented), with an AD trim (`trim_alpha`) at any load factor.
 
@@ -95,6 +100,9 @@ their published designs (assumptions documented), with an AD trim (`trim_alpha`)
 | Pazy hump offset at 3 / 5 / 7° (m/s) | 56.6 / 47.8 / 42.2 | UM/NAST 55.3 / 46.7 / 41.2; experiment 55 / 48 / — |
 | Typical section V_f: Wagner / Peters | 2.170 / 2.165 | AJ: "around 2.2"; exact Theodorsen (in-repo): 2.184 |
 | Typical section divergence (all aero models) | 2.82843 | analytic √8 |
+| Flap lift and moment, plunge + pitch + flap, k = 0.05-2 | equal to 1e-11 with the model's C(k) | Theodorsen (NACA 496) Eqs. XVIII, XX |
+| Steady flap lift and quarter-chord moment slopes | equal to 1e-13 | Glauert (R&M 1095), Wright & Cooper Eq. 5.32 |
+| Uniform wing, steady full-span flap, tip twist, 10 / 40 elements | -0.28 % / -0.018 % | Hodges & Pierce Eq. 3.51 |
 | AD vs finite differences (static, eigen, flutter) | 6–8 digits | — |
 
 Most of the above are in the test suite (`pytest`, ~3–10 min depending on cores); the Pazy rows at 3° and 7°, the offsets
@@ -130,7 +138,7 @@ pytest -n auto              # 58 tests
 ```
 src/gebtaero_jax/
   beam.py           GEBT mixed-formulation residual (element + system), FlightCondition, node loads, bars, element end loads
-  aerodynamics.py   2D strip models (steady, quasi-steady, Wagner, Peters), Prandtl–Glauert
+  aerodynamics.py   2D strip models (steady, quasi-steady, Wagner, Peters), Prandtl–Glauert, trailing-edge flap
   cross_section.py  flexibility / mass matrices, CLT composite plate
   materials.py      isotropic & orthotropic materials, plies, laminates (ABD)
   wing.py           Frame, WingSection, Wing -> BeamModel discretisation, branches and hinges, Aero enum

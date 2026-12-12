@@ -129,7 +129,11 @@ class BeamModel:
     bar_k: jnp.ndarray = None  # type: ignore[assignment]  # (m,) axial stiffness E A / L (N/m)
     hinge_axis: jnp.ndarray = None  # type: ignore[assignment]  # (h,3) hinge axes, undeformed, frame a
     hinge_k: jnp.ndarray = None  # type: ignore[assignment]  # (h,) torsional spring of each hinge (N m/rad)
+    flap_c: jnp.ndarray = None  # type: ignore[assignment]  # (n,) flap hinge from mid-chord, semi-chords; 1 = no flap
+    flap_S: jnp.ndarray = None  # type: ignore[assignment]  # (n,) flap static moment about its hinge per span (kg)
+    flap_I: jnp.ndarray = None  # type: ignore[assignment]  # (n,) flap moment of inertia about its hinge per span (kg m)
     aero: int = static_field(default=int(Aero.PETERS))
+    flap_id: tuple = static_field(default=())  # flap of every element, -1 for none; () = no flaps
     bar_node: tuple = static_field(default=())  # node of each bar (1 .. n_el)
     bar_to: tuple = static_field(default=())  # node of the far end of each bar; 0 = the fixed point bar_anchor
     start: tuple = static_field(default=())  # start node of every element; () = a chain (element i starts at node i)
@@ -140,7 +144,7 @@ class BeamModel:
         for k, shape in (("bar_anchor", (0, 3)), ("bar_arm", (0, 3)), ("bar_k", (0,)), ("hinge_axis", (0, 3)), ("hinge_k", (0,))):
             if getattr(self, k) is None:
                 object.__setattr__(self, k, jnp.zeros(shape))
-        defaults = {"a0": 2 * np.pi, "alpha0": 0.0, "cm0": 0.0, "cd0": 0.0}
+        defaults = {"a0": 2 * np.pi, "alpha0": 0.0, "cm0": 0.0, "cd0": 0.0, "flap_c": 1.0, "flap_S": 0.0, "flap_I": 0.0}
         for k, v in defaults.items():
             if getattr(self, k) is None:
                 object.__setattr__(self, k, jnp.full((n,), v))
@@ -154,6 +158,10 @@ class BeamModel:
     @property
     def n_states(self) -> int:
         return N_AERO_STATES.get(Aero(self.aero), 0)
+
+    @property
+    def n_flaps(self) -> int:
+        return max(self.flap_id, default=-1) + 1
 
     @property
     def n_elem_dof(self) -> int:
@@ -240,6 +248,29 @@ class BeamModel:
             bar_k=jnp.concatenate([self.bar_k, jnp.asarray(k, dtype=float).reshape(1)]),
         )
 
+    def with_flap(self, elements, c, S=0.0, I=0.0) -> BeamModel:
+        """Add a trailing-edge flap on the given elements; call again for more flaps (numbered 0, 1, ... in call
+        order). Flap ``k`` moves with ``FlightCondition.flap[k]`` = (angle, rate, acceleration), positive trailing
+        edge down. Its mass must already be in the cross-section mass; ``S`` and ``I`` add the inertia of its
+        rotation (Theodorsen 1935, NACA Rep. 496, p. 9). Strip loads: quasi-steady and Peters models only.
+
+        Parameters
+        ----------
+        elements : indices of the elements that carry the flap (e.g. those whose mid-points lie in a span range)
+        c : hinge position from mid-chord in semi-chords, positive aft (``1 - 2 E`` for a flap of chord ratio E)
+        S : static moment of the flap about its hinge per unit span (kg), positive with its mass aft of the hinge
+        I : moment of inertia of the flap about its hinge per unit span (kg m)
+        """
+        assert Aero(self.aero) in (Aero.NONE, Aero.QUASI_STEADY_ADDED_MASS, Aero.PETERS), "flap loads need QS or Peters"
+        ids = list(self.flap_id or (-1,) * self.n_el)
+        e = np.asarray(elements, dtype=int)
+        assert all(ids[i] < 0 for i in e), "an element carries one flap at most"
+        for i in e:
+            ids[i] = self.n_flaps
+        put = lambda arr, v: arr.at[e].set(v)
+        return self.replace(flap_id=tuple(ids), flap_c=put(self.flap_c, c), flap_S=put(self.flap_S, S),
+                            flap_I=put(self.flap_I, I))
+
     def with_branch(self, other: BeamModel, node: int, hinge_axis=None, hinge_k=0.0) -> BeamModel:
         """Join another beam to a node: its first element starts at that node and its last node is a new free end.
 
@@ -260,8 +291,11 @@ class BeamModel:
         shift = self.node_p0()[node] - self.root
         cat = lambda a, b: jnp.concatenate([a, b])
         new = {k: cat(getattr(self, k), getattr(other, k)) for k in ("dL", "Cab", "flex", "mass", "chord", "a", "a0", "alpha0",
-                                                                    "cm0", "cd0", "damping")}
+                                                                    "cm0", "cd0", "damping", "flap_c", "flap_S", "flap_I")}
         new["coord"] = cat(self.coord, other.coord + shift)
+        if self.flap_id or other.flap_id:  # the branch's flaps are numbered after these
+            new["flap_id"] = (*(self.flap_id or (-1,) * n),
+                              *(i + self.n_flaps if i >= 0 else -1 for i in (other.flap_id or (-1,) * other.n_el)))
         new["start"] = (*(self.start or range(n)), int(node), *range(n + 1, n + other.n_el))
         if hinge_axis is not None:
             axis = jnp.asarray(hinge_axis, dtype=float)

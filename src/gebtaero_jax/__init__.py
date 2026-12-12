@@ -21,6 +21,7 @@ from .beam import (  # noqa: E402
     bar_forces,
     convert_state,
     element_end_loads,
+    flap_input_matrices,
     free_ends,
     hinge_angles,
     node_displacements,
@@ -64,7 +65,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "aerodynamics", "coupled", "integrators", "plotting", "rotations", "section", "tracking", "CoupledModel",
-    "Aero", "bar_forces", "BeamModel", "convert_state", "element_end_loads", "free_ends", "hinge_angles",
+    "Aero", "bar_forces", "BeamModel", "convert_state", "element_end_loads", "flap_input_matrices", "free_ends", "hinge_angles",
     "CriticalPoint", "CrossSection", "FlightCondition", "Frame",
     "IsoMaterial", "Laminate", "ModalResult", "ModeSweep", "OrthoMaterial", "Ply",
     "TimeHistory", "Wing", "WingSection", "critical_speeds", "divergence_speed",
