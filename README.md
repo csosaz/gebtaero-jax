@@ -75,6 +75,11 @@ as inputs in `FlightCondition.flap`, strip loads from the Glauert coefficients o
 quasi-steady and Peters models), rotation inertia of the flap (Theodorsen 1935); `flap_input_matrices` gives the
 input matrices for control design.
 
+**Tabulated section polars** - `BeamModel.with_polar` (one table per airfoil, each on chosen elements): steady strip
+lift, drag and quarter-chord moment read at the strip angle and Reynolds number (Sugar Gabor et al. 2016) through the
+tables' cubic B-spline, with `FlightCondition.viscosity`; `strip_coefficients` gives each strip's angle, Reynolds
+number and coefficients.
+
 **HALE examples** — `examples/hale_wings.py`: beam models of the EcoHALE and Dawn solar-HALE wings reconstructed from
 their published designs (assumptions documented), with an AD trim (`trim_alpha`) at any load factor.
 
@@ -103,6 +108,8 @@ their published designs (assumptions documented), with an AD trim (`trim_alpha`)
 | Flap lift and moment, plunge + pitch + flap, k = 0.05-2 | equal to 1e-11 with the model's C(k) | Theodorsen (NACA 496) Eqs. XVIII, XX |
 | Steady flap lift and quarter-chord moment slopes | equal to 1e-13 | Glauert (R&M 1095), Wright & Cooper Eq. 5.32 |
 | Uniform wing, steady full-span flap, tip twist, 10 / 40 elements | -0.28 % / -0.018 % | Hodges & Pierce Eq. 3.51 |
+| Steady state with tables linear in angle (slope, drag, moment linear in log Re) | equal to 1e-10 | linear model at each strip's Re |
+| Table B-spline at random points | equal to 1e-12 | SciPy `ndimage.map_coordinates` (order 3) |
 | AD vs finite differences (static, eigen, flutter) | 6–8 digits | — |
 
 Most of the above are in the test suite (`pytest`, ~3–10 min depending on cores); the Pazy rows at 3° and 7°, the offsets
@@ -113,7 +120,7 @@ The tracking adjoint is checked against the left/right-eigenvector formula (1e-7
 
 ```bash
 pip install -e ".[dev]"     # jax, numpy, scipy, matplotlib (+ pytest, jupyter for dev)
-pytest -n auto              # 58 tests
+pytest -n auto              # 77 tests
 ```
 
 64-bit floats are enabled on import (`jax_enable_x64`). CPU is the expected target; systems are small and dense.
@@ -138,7 +145,7 @@ pytest -n auto              # 58 tests
 ```
 src/gebtaero_jax/
   beam.py           GEBT mixed-formulation residual (element + system), FlightCondition, node loads, bars, element end loads
-  aerodynamics.py   2D strip models (steady, quasi-steady, Wagner, Peters), Prandtl–Glauert, trailing-edge flap
+  aerodynamics.py   2D strip models (steady, quasi-steady, Wagner, Peters), Prandtl–Glauert, trailing-edge flap, tables
   cross_section.py  flexibility / mass matrices, CLT composite plate
   materials.py      isotropic & orthotropic materials, plies, laminates (ABD)
   wing.py           Frame, WingSection, Wing -> BeamModel discretisation, branches and hinges, Aero enum
@@ -157,7 +164,7 @@ examples/
   data/             goland.dat (GEBTAero), pazy/ (AePW3-LDWG data and reference results, see its README)
 docs/               MAPPING.md (source projects -> code), CONVENTIONS.md (frames and signs), figures/
 notebooks/          01-10, executed, with outputs
-tests/              pytest suite (58 tests)
+tests/              pytest suite (77 tests)
 ```
 
 See [`docs/MAPPING.md`](docs/MAPPING.md) for a line-by-line mapping of every source project onto this package,

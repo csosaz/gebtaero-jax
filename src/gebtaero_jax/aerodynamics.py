@@ -27,6 +27,13 @@ delta_ddot)`` its angle (rad, positive trailing edge down) and derivatives.
 The flap enters through the Glauert coefficients of its downwash (Peters 2008,
 J. Fluids Struct. 24, Eqs. 20, 25, 26, 30). With ``a0 = 2 pi`` the loads equal
 Theodorsen (1935, NACA Rep. 496) Eqs. XVIII and XX.
+
+Tabulated section polars (steady model): lift, drag and quarter-chord moment
+coefficients over angle of attack and Reynolds number ``rho U c / mu``
+(Gudmundsson 2014, Eq. 15-24), read through their cubic B-spline (Eilers &
+Marx 1996, Statist. Sci. 11, p. 90) at the strip angle and Reynolds number, as
+strips read 2D viscous data at their local flow conditions (Sugar Gabor,
+Koreanschi & Botez 2016, Chin. J. Aeronaut. 29, Sec. 2.3).
 """
 
 from __future__ import annotations
@@ -35,6 +42,7 @@ import math
 
 import jax.numpy as jnp
 import numpy as np
+from scipy import ndimage
 
 # Jones' approximation of Wagner's function
 WAGNER_C1, WAGNER_C2, WAGNER_EPS1, WAGNER_EPS2 = 0.165, 0.335, 0.0455, 0.3
@@ -104,6 +112,33 @@ def steady_loads(a, b, a0, alpha0, cm0, rho, beta, u, v):
     """Steady thin-airfoil theory."""
     N = a0 * rho * b * u * (v - u * alpha0)
     return _finish(N, 0.0, a, b, rho, u, cm0, beta)
+
+
+def polar_spline(*tables):
+    """Cubic B-spline coefficients of tables on a uniform grid (mirror ends), for :func:`polar_coefficients`."""
+    return np.stack([ndimage.spline_filter(np.asarray(t, dtype=float), order=3, mode="mirror") for t in tables])
+
+
+def polar_coefficients(coef, grid, alpha, re, p=0):
+    """Section coefficients of table ``p`` at angle of attack ``alpha`` (rad) and Reynolds number ``re``.
+
+    ``coef`` ``(n_tables, n_coefficients, n_alpha, n_re)`` holds the B-spline coefficients of :func:`polar_spline` on
+    the uniform grid ``grid = ((alpha_1, d_alpha), (log10 Re_1, d_log10 Re))``. Inputs are clipped one step inside the
+    table edges.
+    """
+    u = (jnp.stack([alpha, jnp.log10(re)]) - grid[:, 0]) / grid[:, 1]
+    u = jnp.clip(u, 1.0, jnp.array(coef.shape[2:], dtype=float) - 3.0)
+    i = jnp.floor(u)
+    t = u - i
+    w = jnp.stack([(1 - t) ** 3, 3 * t**3 - 6 * t**2 + 4, -3 * t**3 + 3 * t**2 + 3 * t + 1, t**3], axis=-1) / 6
+    k = i.astype(int)[:, None] + jnp.arange(-1, 3)
+    return jnp.einsum("abk,a,b->k", jnp.asarray(coef)[p, :, k[0][:, None], k[1][None, :]], w[0], w[1])
+
+
+def polar_loads(a, b, cl, cm, rho, u):
+    """Steady loads from section coefficients: lift ``rho b u^2 cl`` at the quarter chord, moment ``2 rho b^2 u^2 cm``.
+    No Prandtl-Glauert factor: the table holds its own Mach number."""
+    return _finish(rho * b * u**2 * cl, 0.0, a, b, rho, u, cm, 1.0)
 
 
 def quasisteady_loads(a, b, a0, alpha0, cm0, rho, beta, u, v, omega, vdot, omegadot, c=1.0, flap=None):

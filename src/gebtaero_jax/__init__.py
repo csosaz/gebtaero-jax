@@ -29,6 +29,7 @@ from .beam import (  # noqa: E402
     peters_matrices,
     residual,
     split_state,
+    strip_coefficients,
     tangent_matrices,
 )
 from .coupled import CoupledModel  # noqa: E402
@@ -73,5 +74,5 @@ __all__ = [
     "flutter_speed_and_grad", "lift_force", "mass_matrix", "modal_analysis", "mode_shape",
     "mode_sweep", "node_displacements", "node_positions", "peters_matrices", "read_dat",
     "residual", "root_loads", "simulate", "solve_static", "split_state", "static_outputs",
-    "straight_wing", "tangent_matrices", "tip_displacement", "tip_twist",
+    "straight_wing", "strip_coefficients", "tangent_matrices", "tip_displacement", "tip_twist",
 ]
