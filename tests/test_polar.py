@@ -1,7 +1,7 @@
 """Tabulated section polars: steady strip loads from 2D section data at the strip angle and Reynolds number.
 
 Sources: Sugar Gabor, Koreanschi & Botez, Chin. J. Aeronaut. 29 (2016) Sec. 2.3 (strips read 2D viscous data at their
-local angle and Reynolds number); Eilers & Marx, Statist. Sci. 11 (1996) p. 90 (cubic B-splines); Gudmundsson, General
+local angle and Reynolds number); Eilers & Marx, Statist. Sci. 11 (1996) pp. 90, 101 (B-splines); Gudmundsson, General
 Aviation Aircraft Design (2014) Eq. 15-24 (Re = rho V c / mu).
 """
 
@@ -37,14 +37,16 @@ def test_spline_is_scipy_map_coordinates():
     rng = np.random.default_rng(0)
     T = rng.standard_normal((40, 30))
     grid = jnp.array([[-0.3, 0.02], [4.0, 0.1]])
-    u = rng.uniform([1.0, 1.0], [37.0, 27.0], (200, 2))  # index coordinates, one step inside the edges
+    u = rng.uniform([2.0, 2.0], [36.0, 26.0], (200, 2))  # index coordinates, two steps inside the edges
     a, re = grid[0, 0] + grid[0, 1] * u[:, 0], 10 ** (grid[1, 0] + grid[1, 1] * u[:, 1])
     got = jax.vmap(aero.polar_coefficients, in_axes=(None, None, 0, 0))(aero.polar_spline(T)[None], grid, a, re)[:, 0]
-    np.testing.assert_allclose(got, ndimage.map_coordinates(T, u.T, order=3, mode="mirror"), atol=1e-12)
+    np.testing.assert_allclose(got, ndimage.map_coordinates(T, u.T, order=aero.POLAR_DEGREE, mode="mirror"), atol=1e-12)
+    zero = jax.grad(lambda r: aero.polar_coefficients(aero.polar_spline(T)[None], grid, 0.0, r)[0])(0.0)
+    assert np.isfinite(zero)  # an element without chord has Re = 0: reverse mode stays finite
 
 
 def test_linear_tables_are_the_linear_model(goland_cs):
-    """Tables linear in angle, with slope, drag and moment linear in log10 Re (both reproduced by the cubic B-spline),
+    """Tables linear in angle, with slope, drag and moment linear in log10 Re (both reproduced by the B-spline),
     two airfoils and a shift alpha0 per strip: the same state and strip coefficients as the linear model with each
     strip's a0, cd0 and cm0 at its own Reynolds number."""
     m = model(goland_cs)

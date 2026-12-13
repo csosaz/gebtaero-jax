@@ -283,7 +283,7 @@ class BeamModel:
         """Read the steady loads of the given elements from tables of section lift, drag and quarter-chord moment
         coefficients; call again for other airfoils, on the same grid (tables numbered 0, 1, ... in call order).
 
-        The tables ``(n_alpha, n_re)`` are read through their cubic B-spline at the strip angle less ``alpha0`` and
+        The tables ``(n_alpha, n_re)`` are read through their quintic B-spline at the strip angle less ``alpha0`` and
         the strip Reynolds number (``FlightCondition.viscosity``). Steady model only; ``a0``, ``cd0`` and ``cm0`` of
         these elements are unused and no Prandtl-Glauert factor is applied (the table holds its own Mach number).
 

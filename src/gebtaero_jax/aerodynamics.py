@@ -30,8 +30,8 @@ Theodorsen (1935, NACA Rep. 496) Eqs. XVIII and XX.
 
 Tabulated section polars (steady model): lift, drag and quarter-chord moment
 coefficients over angle of attack and Reynolds number ``rho U c / mu``
-(Gudmundsson 2014, Eq. 15-24), read through their cubic B-spline (Eilers &
-Marx 1996, Statist. Sci. 11, p. 90) at the strip angle and Reynolds number, as
+(Gudmundsson 2014, Eq. 15-24), read through their quintic B-spline (Eilers &
+Marx 1996, Statist. Sci. 11, pp. 90, 101) at the strip angle and Reynolds number, as
 strips read 2D viscous data at their local flow conditions (Sugar Gabor,
 Koreanschi & Botez 2016, Chin. J. Aeronaut. 29, Sec. 2.3).
 """
@@ -114,24 +114,32 @@ def steady_loads(a, b, a0, alpha0, cm0, rho, beta, u, v):
     return _finish(N, 0.0, a, b, rho, u, cm0, beta)
 
 
+POLAR_DEGREE = 5  # B-spline degree of the tables: derivatives up to order 4 continuous (Eilers & Marx 1996, p. 90)
+
+
 def polar_spline(*tables):
-    """Cubic B-spline coefficients of tables on a uniform grid (mirror ends), for :func:`polar_coefficients`."""
-    return np.stack([ndimage.spline_filter(np.asarray(t, dtype=float), order=3, mode="mirror") for t in tables])
+    """B-spline coefficients (degree ``POLAR_DEGREE``) of tables on a uniform grid (mirror ends), for
+    :func:`polar_coefficients`."""
+    return np.stack([ndimage.spline_filter(np.asarray(t, dtype=float), order=POLAR_DEGREE, mode="mirror") for t in tables])
 
 
 def polar_coefficients(coef, grid, alpha, re, p=0):
     """Section coefficients of table ``p`` at angle of attack ``alpha`` (rad) and Reynolds number ``re``.
 
     ``coef`` ``(n_tables, n_coefficients, n_alpha, n_re)`` holds the B-spline coefficients of :func:`polar_spline` on
-    the uniform grid ``grid = ((alpha_1, d_alpha), (log10 Re_1, d_log10 Re))``. Inputs are clipped one step inside the
-    table edges.
+    the uniform grid ``grid = ((alpha_1, d_alpha), (log10 Re_1, d_log10 Re))``. Inputs are clipped two steps inside the
+    table edges; ``re`` below 1 (an element without chord) reads as 1, which keeps the derivatives finite. B-spline
+    weights by the uniform-knot recurrence of Eilers & Marx (1996, Eq. 45).
     """
-    u = (jnp.stack([alpha, jnp.log10(re)]) - grid[:, 0]) / grid[:, 1]
-    u = jnp.clip(u, 1.0, jnp.array(coef.shape[2:], dtype=float) - 3.0)
+    q = POLAR_DEGREE
+    u = (jnp.stack([alpha, jnp.log10(jnp.maximum(re, 1.0))]) - grid[:, 0]) / grid[:, 1]
+    u = jnp.clip(u, (q - 1) / 2, jnp.array(coef.shape[2:], dtype=float) - (q + 3) / 2)
     i = jnp.floor(u)
-    t = u - i
-    w = jnp.stack([(1 - t) ** 3, 3 * t**3 - 6 * t**2 + 4, -3 * t**3 + 3 * t**2 + 3 * t + 1, t**3], axis=-1) / 6
-    k = i.astype(int)[:, None] + jnp.arange(-1, 3)
+    t, w = (u - i)[:, None], jnp.ones((2, 1))
+    for d in range(1, q + 1):  # weights of degree d from those of degree d - 1
+        m = jnp.arange(d + 1)
+        w = ((d - m + t) * jnp.pad(w, ((0, 0), (1, 0))) + (m + 1 - t) * jnp.pad(w, ((0, 0), (0, 1)))) / d
+    k = i.astype(int)[:, None] + jnp.arange(q + 1) - (q - 1) // 2
     return jnp.einsum("abk,a,b->k", jnp.asarray(coef)[p, :, k[0][:, None], k[1][None, :]], w[0], w[1])
 
 

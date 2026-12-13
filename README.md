@@ -77,7 +77,7 @@ input matrices for control design.
 
 **Tabulated section polars** - `BeamModel.with_polar` (one table per airfoil, each on chosen elements): steady strip
 lift, drag and quarter-chord moment read at the strip angle and Reynolds number (Sugar Gabor et al. 2016) through the
-tables' cubic B-spline, with `FlightCondition.viscosity`; `strip_coefficients` gives each strip's angle, Reynolds
+tables' quintic B-spline, with `FlightCondition.viscosity`; `strip_coefficients` gives each strip's angle, Reynolds
 number and coefficients.
 
 **HALE examples** — `examples/hale_wings.py`: beam models of the EcoHALE and Dawn solar-HALE wings reconstructed from
@@ -109,7 +109,7 @@ their published designs (assumptions documented), with an AD trim (`trim_alpha`)
 | Steady flap lift and quarter-chord moment slopes | equal to 1e-13 | Glauert (R&M 1095), Wright & Cooper Eq. 5.32 |
 | Uniform wing, steady full-span flap, tip twist, 10 / 40 elements | -0.28 % / -0.018 % | Hodges & Pierce Eq. 3.51 |
 | Steady state with tables linear in angle (slope, drag, moment linear in log Re) | equal to 1e-10 | linear model at each strip's Re |
-| Table B-spline at random points | equal to 1e-12 | SciPy `ndimage.map_coordinates` (order 3) |
+| Table B-spline at random points | equal to 1e-12 | SciPy `ndimage.map_coordinates` (order 5) |
 | AD vs finite differences (static, eigen, flutter) | 6–8 digits | — |
 
 Most of the above are in the test suite (`pytest`, ~3–10 min depending on cores); the Pazy rows at 3° and 7°, the offsets
