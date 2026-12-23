@@ -8,6 +8,7 @@ Aviation Aircraft Design (2014) Eq. 15-24 (Re = rho V c / mu).
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 from scipy import ndimage
 
 import gebtaero_jax as gx
@@ -37,10 +38,13 @@ def test_spline_is_scipy_map_coordinates():
     rng = np.random.default_rng(0)
     T = rng.standard_normal((40, 30))
     grid = jnp.array([[-0.3, 0.02], [4.0, 0.1]])
-    u = rng.uniform([2.0, 2.0], [36.0, 26.0], (200, 2))  # index coordinates, two steps inside the edges
-    a, re = grid[0, 0] + grid[0, 1] * u[:, 0], 10 ** (grid[1, 0] + grid[1, 1] * u[:, 1])
-    got = jax.vmap(aero.polar_coefficients, in_axes=(None, None, 0, 0))(aero.polar_spline(T)[None], grid, a, re)[:, 0]
-    np.testing.assert_allclose(got, ndimage.map_coordinates(T, u.T, order=aero.POLAR_DEGREE, mode="mirror"), atol=1e-12)
+    u = rng.uniform([2.0, 2.0], [37.0, 27.0], (200, 2))  # index coordinates, two steps inside the edges
+    u = np.concatenate([u, [[2.0, 2.0], [37.0, 27.0], [2.0, 27.0], [37.0, 2.0]]])  # and the corners of that range
+    read = lambda u: jax.vmap(aero.polar_coefficients, in_axes=(None, None, 0, 0))(
+        aero.polar_spline(T)[None], grid, grid[0, 0] + grid[0, 1] * u[:, 0], 10 ** (grid[1, 0] + grid[1, 1] * u[:, 1]))[:, 0]
+    np.testing.assert_allclose(read(u), ndimage.map_coordinates(T, u.T, order=aero.POLAR_DEGREE, mode="mirror"), atol=1e-12)
+    out = rng.uniform([-5.0, -5.0], [45.0, 35.0], (200, 2))  # beyond it: the value at the nearest point of the range
+    np.testing.assert_allclose(read(out), read(np.clip(out, 2.0, [37.0, 27.0])), atol=1e-12)
     zero = jax.grad(lambda r: aero.polar_coefficients(aero.polar_spline(T)[None], grid, 0.0, r)[0])(0.0)
     assert np.isfinite(zero)  # an element without chord has Re = 0: reverse mode stays finite
 
@@ -84,6 +88,51 @@ def test_stall_table_and_gradient(goland_cs):
 
     h = 1e-5
     np.testing.assert_allclose(jax.grad(tip)(8 * DEG), (tip(8 * DEG + h) - tip(8 * DEG - h)) / (2 * h), rtol=1e-6)
+
+
+def test_strip_coefficients_are_the_loads_of_a_moving_wing(goland_cs):
+    """Wing with tables and fin without, the frame moving at v_a: the force on each element, from its end loads, is
+    the dynamic pressure x chord x length x the strip coefficients, lift normal to the flow and drag along it."""
+    m = model(goland_cs).with_polar(range(8), ALPHA, LOG_RE, *stall(-0.05))
+    m = m.replace(cd0=jnp.full(m.n_el, 0.02), alpha0=jnp.linspace(-0.02, 0.03, m.n_el))
+    still = gx.FlightCondition(velocity=U, rho=RHO, alpha=5 * DEG, viscosity=MU)
+    seen = []
+    for fl in (still, still.replace(v_a=jnp.array([0.0, 0.3, 1.5]))):
+        x = gx.solve_static(m, fl)
+        alpha, _, cl, cd, _ = gx.strip_coefficients(m, x, fl)
+        C = jax.vmap(lambda xe, Cab: gx.rotations.rotation_rodrigues(xe[3:6]) @ Cab)(gx.split_state(m, x)[1], m.Cab)
+        start, end = gx.element_end_loads(m, x, fl)
+        force = jnp.einsum("eij,ej->ei", C, start[:, :3] - end[:, :3])  # on the element, frame a: no weight, no inertia
+        lift = jnp.cross(C[:, :, 0], fl.flow_direction)
+        lift = lift / jnp.linalg.norm(lift, axis=1, keepdims=True)
+        area = 0.5 * RHO * U**2 * m.chord * m.dL
+        np.testing.assert_allclose(jnp.sum(force * lift, axis=1), area * cl, rtol=1e-9)
+        np.testing.assert_allclose(-force @ fl.flow_direction, area * cd, rtol=1e-9)
+        seen.append(alpha)
+    assert float(jnp.abs(seen[1] - seen[0]).min()) > 0.02  # every strip reads the motion
+
+
+def test_roll_changes_the_strip_angle_by_its_helix_angle():
+    """Stiff straight wing at zero angle in a steady roll about the flow: each strip moves at omega x r, and its angle
+    is that velocity along the lift direction / V, p y / V in size."""
+    cs = gx.CrossSection.from_isotropic(1.0e12, 0.0, 1.0e12).with_mass(30.0, 0.1, 5.0)
+    m = gx.straight_wing(cs, 6.0, 1.0, n_elements=6, aero=gx.Aero.STEADY)
+    om = jnp.array([0.25, 0.0, 0.0])
+    fl = gx.FlightCondition(velocity=U, rho=RHO, omega_a=om)
+    alpha = gx.strip_coefficients(m, gx.solve_static(m, fl), fl)[0]
+    lift = jnp.cross(m.Cab[:, :, 0], fl.flow_direction)
+    np.testing.assert_allclose(alpha, -jnp.sum(jnp.cross(om, m.coord) * lift, axis=1) / U, rtol=1e-6)
+    np.testing.assert_allclose(jnp.abs(alpha), 0.25 * jnp.abs(m.coord[:, 1]) / U, rtol=1e-6)
+
+
+def test_tables_need_six_points_and_a_viscosity(goland_cs):
+    w = gx.straight_wing(goland_cs, 2.0, 1.0, n_elements=4, aero=gx.Aero.STEADY)
+    with pytest.raises(AssertionError):
+        w.with_polar(range(4), ALPHA, LOG_RE[:5], *(t[:, :5] for t in stall(0.0)))
+    m = w.with_polar(range(4), ALPHA, LOG_RE, *stall(0.0))
+    for f in (gx.solve_static, lambda m, fl: gx.strip_coefficients(m, jnp.zeros(m.n_dof), fl)):
+        with pytest.raises(ValueError):
+            f(m, gx.FlightCondition(velocity=U, rho=RHO))
 
 
 def test_branch_numbers_its_tables_after_the_parent(goland_cs):

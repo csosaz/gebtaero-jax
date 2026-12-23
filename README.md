@@ -106,7 +106,7 @@ their published designs (assumptions documented), with an AD trim (`trim_alpha`)
 | Typical section V_f: Wagner / Peters | 2.170 / 2.165 | AJ: "around 2.2"; exact Theodorsen (in-repo): 2.184 |
 | Typical section divergence (all aero models) | 2.82843 | analytic √8 |
 | Flap lift and moment, plunge + pitch + flap, k = 0.05-2 | equal to 1e-11 with the model's C(k) | Theodorsen (NACA 496) Eqs. XVIII, XX |
-| Steady flap lift and quarter-chord moment slopes | equal to 1e-13 | Glauert (R&M 1095), Wright & Cooper Eq. 5.32 |
+| Steady flap lift and quarter-chord moment slopes | equal to 1e-13 | Wright & Cooper Eq. 5.32 |
 | Uniform wing, steady full-span flap, tip twist, 10 / 40 elements | -0.28 % / -0.018 % | Hodges & Pierce Eq. 3.51 |
 | Steady state with tables linear in angle (slope, drag, moment linear in log Re) | equal to 1e-10 | linear model at each strip's Re |
 | Table B-spline at random points | equal to 1e-12 | SciPy `ndimage.map_coordinates` (order 5) |
@@ -120,7 +120,7 @@ The tracking adjoint is checked against the left/right-eigenvector formula (1e-7
 
 ```bash
 pip install -e ".[dev]"     # jax, numpy, scipy, matplotlib (+ pytest, jupyter for dev)
-pytest -n auto              # 77 tests
+pytest -n auto              # 81 tests
 ```
 
 64-bit floats are enabled on import (`jax_enable_x64`). CPU is the expected target; systems are small and dense.
@@ -164,7 +164,7 @@ examples/
   data/             goland.dat (GEBTAero), pazy/ (AePW3-LDWG data and reference results, see its README)
 docs/               MAPPING.md (source projects -> code), CONVENTIONS.md (frames and signs), figures/
 notebooks/          01-10, executed, with outputs
-tests/              pytest suite (77 tests)
+tests/              pytest suite (81 tests)
 ```
 
 See [`docs/MAPPING.md`](docs/MAPPING.md) for a line-by-line mapping of every source project onto this package,

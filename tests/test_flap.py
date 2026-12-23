@@ -156,6 +156,19 @@ def test_branch_numbers_its_flaps_after_the_parent():
     assert joined.flap_id == (-1, -1, -1, 0, 1, 1, -1) and joined.n_flaps == 2
 
 
+def test_flap_motion_must_match_the_flaps():
+    """One row of FlightCondition.flap per flap; a model without flaps does not read it and has no input matrices."""
+    m, m0 = wing(8).with_flap(range(4, 8), 0.6).with_flap([2, 3], 0.5), wing(8)
+    x, fl = jnp.zeros(m.n_dof), gx.FlightCondition(velocity=40.0)
+    for rows in (1, 3):
+        with pytest.raises(ValueError):
+            gx.residual(x, x, m, fl.replace(flap=jnp.full((rows, 3), 0.01)))
+    np.testing.assert_array_equal(gx.residual(x, x, m0, fl.replace(flap=jnp.full((1, 3), 0.01))), gx.residual(x, x, m0, fl))
+    assert all(B.shape == (m0.n_dof, 0) for B in gx.flap_input_matrices(x, m0, fl))
+    with pytest.raises(AssertionError):
+        m0.with_flap([], 0.6)
+
+
 def test_tip_twist_gradient_wrt_hinge():
     """d(tip twist)/d(hinge position) through the equilibrium, against central differences."""
     n = 8

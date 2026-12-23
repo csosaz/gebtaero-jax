@@ -269,10 +269,9 @@ class BeamModel:
         S : static moment of the flap about its hinge per unit span (kg), positive with its mass aft of the hinge
         I : moment of inertia of the flap about its hinge per unit span (kg m)
         """
-        assert Aero(self.aero) in (Aero.NONE, Aero.QUASI_STEADY_ADDED_MASS, Aero.PETERS), "flap loads need QS or Peters"
         ids = list(self.flap_id or (-1,) * self.n_el)
         e = np.asarray(elements, dtype=int)
-        assert all(ids[i] < 0 for i in e), "an element carries one flap at most"
+        assert len(e) and all(ids[i] < 0 for i in e), "a flap needs elements, each with one flap at most"
         for i in e:
             ids[i] = self.n_flaps
         put = lambda arr, v: arr.at[e].set(v)
@@ -286,6 +285,7 @@ class BeamModel:
         The tables ``(n_alpha, n_re)`` are read through their quintic B-spline at the strip angle less ``alpha0`` and
         the strip Reynolds number (``FlightCondition.viscosity``). Steady model only; ``a0``, ``cd0`` and ``cm0`` of
         these elements are unused and no Prandtl-Glauert factor is applied (the table holds its own Mach number).
+        Angles and Reynolds numbers are clipped two steps inside the edges of the grids, which need six points each.
 
         Parameters
         ----------
@@ -297,6 +297,7 @@ class BeamModel:
         grid = np.array([[g[0], (g[-1] - g[0]) / (len(g) - 1)] for g in (np.asarray(alpha, float), np.asarray(log10_re, float))])
         assert all(np.allclose(np.diff(g), d) for g, d in zip((alpha, log10_re), grid[:, 1])), "uniform grids only"
         coef = aerodynamics.polar_spline(cl, cd, cm)[None]
+        assert min(coef.shape[2:]) > aerodynamics.POLAR_DEGREE, "each grid needs POLAR_DEGREE + 1 points"
         if self.polar_coef is not None:
             assert np.allclose(grid, self.polar_grid) and coef.shape[1:] == self.polar_coef.shape[1:], "one grid per model"
             coef = np.concatenate([self.polar_coef, coef])
@@ -328,12 +329,11 @@ class BeamModel:
         new = {k: cat(getattr(self, k), getattr(other, k)) for k in ("dL", "Cab", "flex", "mass", "chord", "a", "a0", "alpha0",
                                                                     "cm0", "cd0", "damping", "flap_c", "flap_S", "flap_I")}
         new["coord"] = cat(self.coord, other.coord + shift)
+        after = lambda mine, its, count: (*(mine or (-1,) * n), *(i + count if i >= 0 else -1 for i in (its or (-1,) * other.n_el)))
         if self.flap_id or other.flap_id:  # the branch's flaps are numbered after these
-            new["flap_id"] = (*(self.flap_id or (-1,) * n),
-                              *(i + self.n_flaps if i >= 0 else -1 for i in (other.flap_id or (-1,) * other.n_el)))
+            new["flap_id"] = after(self.flap_id, other.flap_id, self.n_flaps)
         if self.polar_id or other.polar_id:  # and its tables, on the same grid
-            new["polar_id"] = (*(self.polar_id or (-1,) * n),
-                               *(i + self.n_polars if i >= 0 else -1 for i in (other.polar_id or (-1,) * other.n_el)))
+            new["polar_id"] = after(self.polar_id, other.polar_id, self.n_polars)
             both = [m for m in (self, other) if m.polar_id]
             assert len(both) == 1 or np.allclose(self.polar_grid, other.polar_grid), "one grid per model"
             new["polar_coef"] = jnp.concatenate([m.polar_coef for m in both])

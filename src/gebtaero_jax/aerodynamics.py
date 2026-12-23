@@ -128,13 +128,15 @@ def polar_coefficients(coef, grid, alpha, re, p=0):
 
     ``coef`` ``(n_tables, n_coefficients, n_alpha, n_re)`` holds the B-spline coefficients of :func:`polar_spline` on
     the uniform grid ``grid = ((alpha_1, d_alpha), (log10 Re_1, d_log10 Re))``. Inputs are clipped two steps inside the
-    table edges; ``re`` below 1 (an element without chord) reads as 1, which keeps the derivatives finite. B-spline
-    weights by the uniform-knot recurrence of Eilers & Marx (1996, Eq. 45).
+    table edges, where the spline needs no value beyond the table; ``re`` below 1 (an element without chord) reads as
+    1, which keeps the derivatives finite. B-spline weights by the uniform-knot recurrence of Eilers & Marx (1996,
+    Eq. 45).
     """
     q = POLAR_DEGREE
+    top = jnp.array(coef.shape[2:], dtype=float) - (q + 1) / 2
     u = (jnp.stack([alpha, jnp.log10(jnp.maximum(re, 1.0))]) - grid[:, 0]) / grid[:, 1]
-    u = jnp.clip(u, (q - 1) / 2, jnp.array(coef.shape[2:], dtype=float) - (q + 3) / 2)
-    i = jnp.floor(u)
+    u = jnp.clip(u, (q - 1) / 2, top)
+    i = jnp.minimum(jnp.floor(u), top - 1)  # at the upper clip: the last interval, t = 1
     t, w = (u - i)[:, None], jnp.ones((2, 1))
     for d in range(1, q + 1):  # weights of degree d from those of degree d - 1
         m = jnp.arange(d + 1)
