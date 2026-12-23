@@ -107,7 +107,7 @@ def test_full_span_flap_twist_is_hodges_pierce():
     """Steady full-span flap on a uniform clamped wing: tip twist of Hodges & Pierce Eq. 3.51 with the flap lift as
     the rigid angle (alpha_r = C_l,delta delta / a) and its quarter-chord moment as c_mac; relative error ~ 1 / n^2."""
     a, chord, span, GJ, c, de = -0.2, 1.8, 6.0, 1.0e6, 0.6, 1e-3
-    b, e = chord / 2, chord / 2 * (a + 0.5)  # e: elastic axis aft of the quarter chord
+    e = chord / 2 * (a + 0.5)  # e: elastic axis aft of the quarter chord
     q = (1.0 / span) ** 2 * GJ / (chord * 2 * np.pi * e)  # lambda l = 1
     T = theodorsen_T(c)
     al_r = T[10] / np.pi * de
