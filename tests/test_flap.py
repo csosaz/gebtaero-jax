@@ -1,6 +1,6 @@
 """Trailing-edge flap: strip loads, inertia and the wing response, against the literature.
 
-Sources: Peters, J. Fluids Struct. 24 (2008) Eqs. 26, 32 (Glauert coefficients, C(k) of the finite-state model);
+Sources: Peters, J. Fluids Struct. 24 (2008) Eqs. 20, 26, 32 (Glauert coefficients, C(k) of the finite-state model);
 Theodorsen, NACA Rep. 496 (1935) p. 5 (T functions), p. 9 Eqs. XVIII, XX (lift, moment) and the equations of motion
 (flap inertia); Wright & Cooper, Introduction to Aircraft Aeroelasticity and Loads, Eq. 5.32 (Glauert flap
 coefficients); Hodges & Pierce, Introduction to Structural Dynamics and Aeroelasticity, Eqs. 3.46-3.51 (twist of a
@@ -59,7 +59,7 @@ def peters_harmonic(a, c, h, al, de, s, n=6):
 
 @pytest.mark.parametrize("c", [-0.5, 0.2, 0.6])
 def test_glauert_coefficients_by_quadrature(c):
-    """Closed forms against Peters (2008) Eq. 26 integrated numerically, x = cos(phi)."""
+    """Closed forms against Peters (2008) Eqs. 20, 26 integrated numerically, x = cos(phi)."""
     g, q = aero.flap_glauert(c)
     for n in range(4):
         wt = (1 if n == 0 else 2) / np.pi
@@ -78,7 +78,7 @@ def test_no_flap_and_zero_flap_change_nothing():
 
 @pytest.mark.parametrize("E", [0.1, 0.25, 0.4])
 def test_steady_flap_is_glauert(E):
-    """Steady flap: lift and quarter-chord moment slopes of Wright & Cooper Eq. 5.32 with a1 = 2 pi."""
+    """Steady flap, loads at the quarter chord: lift and moment slopes of Wright & Cooper Eq. 5.32 with a1 = 2 pi."""
     N, M = aero.quasisteady_loads(-0.5, B, 2 * np.pi, 0.0, 0.0, RHO, 1.0, U, 0.0, 0.0, 0.0, 0.0, 1 - 2 * E,
                                   jnp.array([1.0, 0.0, 0.0]))
     q = 0.5 * RHO * U**2

@@ -31,9 +31,9 @@ Theodorsen (1935, NACA Rep. 496) Eqs. XVIII and XX.
 Tabulated section polars (steady model): lift, drag and quarter-chord moment
 coefficients over angle of attack and Reynolds number ``rho U c / mu``
 (Gudmundsson 2014, Eq. 15-24), read through their quintic B-spline (Eilers &
-Marx 1996, Statist. Sci. 11, pp. 90, 101) at the strip angle and Reynolds number, as
-strips read 2D viscous data at their local flow conditions (Sugar Gabor,
-Koreanschi & Botez 2016, Chin. J. Aeronaut. 29, Sec. 2.3).
+Marx 1996, Statist. Sci. 11, pp. 90, 101) at the strip angle and Reynolds number, the
+table look-up of strip theory (Hodges & Pierce, Introduction to Structural
+Dynamics and Aeroelasticity, Sec. 3.2.1).
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def _finish(N, M, a, b, rho, u, cm0, beta):
 def flap_glauert(c):
     """Glauert coefficients ``w_0 .. w_3`` of the flap downwash ``U delta + b (x - c) delta_dot`` on ``c < x < 1``.
 
-    Peters (2008) Eq. 26 with ``x = cos(phi)``. Returns ``(g, q)``, per ``U delta`` and per ``b delta_dot``;
+    Peters (2008) Eqs. 20, 26 with ``x = cos(phi)``. Returns ``(g, q)``, per ``U delta`` and per ``b delta_dot``;
     zero for ``c >= 1`` (no flap).
     """
     on = c < 1.0

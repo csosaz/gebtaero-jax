@@ -1,8 +1,8 @@
 """Tabulated section polars: steady strip loads from 2D section data at the strip angle and Reynolds number.
 
-Sources: Sugar Gabor, Koreanschi & Botez, Chin. J. Aeronaut. 29 (2016) Sec. 2.3 (strips read 2D viscous data at their
-local angle and Reynolds number); Eilers & Marx, Statist. Sci. 11 (1996) pp. 90, 101 (B-splines); Gudmundsson, General
-Aviation Aircraft Design (2014) Eq. 15-24 (Re = rho V c / mu).
+Sources: Hodges & Pierce, Introduction to Structural Dynamics and Aeroelasticity, Sec. 3.2.1 (strip theory with table
+look-up); Eilers & Marx, Statist. Sci. 11 (1996) pp. 90, 101 (B-splines); Gudmundsson, General Aviation Aircraft
+Design (2014) Eq. 15-24 (Re = rho V c / mu); Etkin & Reid, Dynamics of Flight, Sec. 5.7 (angle of attack in a roll).
 """
 
 import jax
@@ -114,7 +114,7 @@ def test_strip_coefficients_are_the_loads_of_a_moving_wing(goland_cs):
 
 def test_roll_changes_the_strip_angle_by_its_helix_angle():
     """Stiff straight wing at zero angle in a steady roll about the flow: each strip moves at omega x r, and its angle
-    is that velocity along the lift direction / V, p y / V in size."""
+    is that velocity along the lift direction / V, p y / V in size (Etkin & Reid Sec. 5.7)."""
     cs = gx.CrossSection.from_isotropic(1.0e12, 0.0, 1.0e12).with_mass(30.0, 0.1, 5.0)
     m = gx.straight_wing(cs, 6.0, 1.0, n_elements=6, aero=gx.Aero.STEADY)
     om = jnp.array([0.25, 0.0, 0.0])
